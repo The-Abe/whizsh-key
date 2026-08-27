@@ -16,6 +16,7 @@ _wsk_build_menu() {
     local -a parts
     parts=(${(s:.:)path})
 
+    local breadcrumb_start=${#menu_content}
     if (( ${#parts} > 1 )); then
         local breadcrumb=""
         local i part_path part_var part_label
@@ -35,6 +36,8 @@ _wsk_build_menu() {
     else
         menu_content+="Main"
     fi
+    local breadcrumb_end=${#menu_content}
+    highlights+=("$breadcrumb_start $breadcrumb_end fg=cyan,bold")
 
     local child_path item_var item_key item_label item_children
     for key in ${=children}; do
@@ -53,15 +56,16 @@ _wsk_build_menu() {
         local key_start=${#menu_content}
         menu_content+="[$item_key]"
         local key_end=${#menu_content}
-        highlights+=("$key_start $key_end fg=cyan,bold")
+        highlights+=("$key_start $key_end fg=yellow,bold")
         menu_content+=" "
         if [[ -n "$item_children" ]]; then
-            local plus_start=${#menu_content}
-            menu_content+="+"
-            local plus_end=${#menu_content}
-            highlights+=("$plus_start $plus_end fg=yellow,bold")
+            local label_start=${#menu_content}
+            menu_content+="$item_label"
+            local label_end=${#menu_content}
+            highlights+=("$label_start $label_end fg=blue,bold")
+        else
+            menu_content+="$item_label"
         fi
-        menu_content+="$item_label"
     done
 
     POSTDISPLAY="$menu_content"
