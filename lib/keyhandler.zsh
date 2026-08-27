@@ -14,6 +14,7 @@ _wsk_process_key() {
 
     # Try to get item with this key
     if ! _wsk_get_item "$current_path" "$key"; then
+        _wsk_render_menu "$current_path"
         return 0
     fi
 
@@ -27,8 +28,7 @@ _wsk_process_key() {
 
     # Check if item has children (branch node)
     if [[ -n "$_WSK_ITEM_CHILDREN" ]]; then
-        # Clear menu first, then navigate to submenu
-        _wsk_clear_menu
+        # Navigate to submenu (don't clear - new menu will replace old one)
         _wsk_navigate_to_submenu "${current_path}.${key}"
         return 0
     fi
@@ -57,13 +57,10 @@ _wsk_navigate_to_parent() {
         return 1
     fi
 
-    # Clear menu first
-    _wsk_clear_menu
-
     # Pop from navigation stack
     _WSK_NAV_STACK=("${_WSK_NAV_STACK[@]:0:-1}")
 
-    # Render parent menu
+    # Render parent menu (don't clear - new menu will replace old one)
     local current_path="${_WSK_NAV_STACK[-1]}"
     _wsk_render_menu "$current_path"
 
@@ -96,13 +93,6 @@ _wsk_insert_command() {
     CURSOR=$cursor_pos
 }
 
-# Close menu and cleanup
-# Usage: _wsk_close_menu
-_wsk_close_menu() {
-    # Clear the menu from display
-    _wsk_clear_menu
-}
-
 # Widget for handling alphanumeric keys in menu
 _wsk_menu_key_widget() {
     local key="$KEYS"
@@ -115,14 +105,12 @@ _wsk_menu_key_widget() {
             # Command was inserted, exit menu mode
             _WSK_MENU_DONE=1
             zle send-break
-        else
-            # Submenu was navigated, re-render menu
-            _wsk_render_menu "${_WSK_NAV_STACK[-1]}"
         fi
+        # Note: _wsk_process_key already handles rendering submenu if needed
         return 0
     fi
 
-    # Invalid key - silently ignore, re-render menu
+    # Invalid key - re-render menu
     _wsk_render_menu "${_WSK_NAV_STACK[-1]}"
     return 0
 }
@@ -143,6 +131,11 @@ _wsk_menu_backspace_widget() {
 
 # Widget for handling escape in menu
 _wsk_menu_escape_widget() {
+    # Ignore multi-character escape sequences (e.g., terminal focus in/out, arrow keys)
+    if (( ${#KEYS} > 1 )); then
+        _wsk_render_menu "${_WSK_NAV_STACK[-1]}"
+        return 0
+    fi
     _wsk_clear_menu
     _WSK_MENU_DONE=1
     zle send-break
@@ -152,8 +145,7 @@ _wsk_menu_escape_widget() {
 # Widget for handling space in menu
 _wsk_menu_space_widget() {
     _wsk_clear_menu
-    BUFFER+=" "
-    CURSOR=$(( CURSOR + 1 ))
+    _wsk_insert_command " "
     _WSK_MENU_DONE=1
     zle send-break
     return 0
@@ -161,7 +153,7 @@ _wsk_menu_space_widget() {
 
 # Widget for handling other keys (silently ignore)
 _wsk_menu_other_widget() {
-    # Silently ignore - re-render menu
+    # Re-render current menu to preserve POSTDISPLAY and region_highlight
     _wsk_render_menu "${_WSK_NAV_STACK[-1]}"
     return 0
 }
@@ -182,38 +174,36 @@ _wsk_init_menu_keymap() {
     bindkey -M whizsh-menu '^H' _wsk_menu_backspace_handler   # backspace (alternate)
     bindkey -M whizsh-menu '^[' _wsk_menu_escape_handler      # escape
 
-    # Bind other common keys to silently ignore
+    # Bind terminal escape sequence prefixes to prevent ^[ matching focus/arrow sequences
+    bindkey -M whizsh-menu '^[[' _wsk_menu_other_handler
+    bindkey -M whizsh-menu '^[O' _wsk_menu_other_handler
+
+    # Bind other common keys to silently ignore and preserve menu
     bindkey -M whizsh-menu '^M' _wsk_menu_other_handler       # enter
     bindkey -M whizsh-menu '^J' _wsk_menu_other_handler       # enter (alternate)
-    bindkey -M whizsh-menu ' ' _wsk_menu_space_handler        # space
+    bindkey -M whizsh-menu ' ' _wsk_menu_space_handler        # space (handled via space widget with)
     bindkey -M whizsh-menu '^I' _wsk_menu_other_handler       # tab
 
     _WSK_KEYMAP_INITIALIZED=1
 }
 
-# Handle menu mode using zle recursive-edit
-# Usage: _wsk_handle_menu_mode
 _wsk_handle_menu_mode() {
-    # Initialize menu keymap if needed
-    if [[ -z "$_WSK_KEYMAP_INITIALIZED" ]]; then
-        _wsk_init_menu_keymap
-    fi
+    _wsk_init_menu_keymap
 
-    # Initialize navigation stack at root
     _WSK_NAV_STACK=("root")
     _WSK_MENU_DONE=0
+    _WSK_MENU_ACTIVE=1
 
-    # Render initial menu
+    autoload -Uz add-zle-hook-widget
+    add-zle-hook-widget zle-line-pre-redraw _wsk_pre_redraw
+
     _wsk_render_menu "root"
 
-    # Use recursive-edit with our keymap
-    # The -K flag temporarily uses the specified keymap
-    # When send-break is called, recursive-edit returns
-    # The original keymap is automatically restored
     while (( ! _WSK_MENU_DONE )); do
         zle recursive-edit -K whizsh-menu
     done
-    
-    # Clear menu
+
+    _WSK_MENU_ACTIVE=0
+
     _wsk_clear_menu
 }

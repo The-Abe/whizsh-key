@@ -1,10 +1,8 @@
 #!/usr/bin/env zsh
 
-# Menu rendering for whizsh-key
+# Menu rendering for whizsh-key using POSTDISPLAY and region_highlight
 
-# Render menu for given path
-# Usage: _wsk_render_menu <path>
-_wsk_render_menu() {
+_wsk_build_menu() {
     local path="$1"
     local path_var="_wsk_${path//./_}_children"
     local children="${(P)path_var}"
@@ -13,114 +11,95 @@ _wsk_render_menu() {
         return 0
     fi
 
-    # Initialize terminal codes
-    _wsk_terminal_init
+    local menu_content=$'\n'
+    local -a highlights
+    local -a parts
+    parts=(${(s:.:)path})
 
-    # Count lines we'll print
-    local num_lines=0
-    
-    # Count breadcrumb line if not at root
-    if [[ "$path" != "root" ]]; then
-        local -a parts
-        parts=(${(s:.:)path})
-        if (( ${#parts} > 1 )); then
-            ((num_lines++))
-        fi
-    fi
-    
-    # Count menu items
-    local key
-    for key in ${=children}; do
-        ((num_lines++))
-    done
+    if (( ${#parts} > 1 )); then
+        local breadcrumb=""
+        local i part_path part_var part_label
 
-    # Save the number of lines for cleanup
-    _WSK_MENU_LINES=$num_lines
+        for (( i=2; i<=${#parts}; i++ )); do
+            part_path="${(j:.:)parts[1,$i]}"
+            part_var="_wsk_${part_path//./_}_label"
+            part_label="${(P)part_var}"
 
-    # Save cursor position at prompt
-    print -n $'\e7'
-    
-    # Move to the next line (below the prompt)
-    print -n $'\n'
+            if [[ -n "$breadcrumb" ]]; then
+                breadcrumb+=" > "
+            fi
+            breadcrumb+="$part_label"
+        done
 
-    # Print breadcrumb if not at root
-    if [[ "$path" != "root" ]]; then
-        local -a parts
-        parts=(${(s:.:)path})
-
-        if (( ${#parts} > 1 )); then
-            local breadcrumb=""
-            local i part_path part_var part_label
-
-            for (( i=2; i<=${#parts}; i++ )); do
-                part_path="${(j:.:)parts[1,$i]}"
-                part_var="_wsk_${part_path//./_}_label"
-                part_label="${(P)part_var}"
-
-                if [[ -n "$breadcrumb" ]]; then
-                    breadcrumb+=" > "
-                fi
-                breadcrumb+="$part_label"
-            done
-
-            print -n "  ${_WSK_BOLD}${breadcrumb}${_WSK_RESET}"$'\n'
-        fi
+        menu_content+="${breadcrumb}"
+    else
+        menu_content+="Main"
     fi
 
-    # Print each menu item
     local child_path item_var item_key item_label item_children
     for key in ${=children}; do
         child_path="${path}.${key}"
         item_var="_wsk_${child_path//./_}"
 
-        # Build full variable names
         local item_key_var="${item_var}_key"
         local item_label_var="${item_var}_label"
         local item_children_var="${item_var}_children"
 
-        # Get values using indirect expansion
         item_key="${(P)item_key_var}"
         item_label="${(P)item_label_var}"
         item_children="${(P)item_children_var}"
 
-        # Format menu item with submenu indicator as prefix
+        menu_content+=$'\n'
+        local key_start=${#menu_content}
+        menu_content+="[$item_key]"
+        local key_end=${#menu_content}
+        highlights+=("$key_start $key_end fg=cyan,bold")
+        menu_content+=" "
         if [[ -n "$item_children" ]]; then
-            print -n "  ${_WSK_BOLD}${_WSK_COLOR_HOTKEY}[${item_key}]${_WSK_RESET} +${item_label}"
-        else
-            print -n "  ${_WSK_BOLD}${_WSK_COLOR_HOTKEY}[${item_key}]${_WSK_RESET} ${item_label}"
+            local plus_start=${#menu_content}
+            menu_content+="+"
+            local plus_end=${#menu_content}
+            highlights+=("$plus_start $plus_end fg=yellow,bold")
         fi
-
-        print -n $'\n'
+        menu_content+="$item_label"
     done
 
-    # Restore cursor to prompt position
-    print -n $'\e8'
-    
-    # Force zle to redraw
+    POSTDISPLAY="$menu_content"
+
+    local buffer_len=${#BUFFER}
+    local -a postdisplay_highlights
+
+    for highlight in "${highlights[@]}"; do
+        local start="" end="" style=""
+        IFS=' ' read -r start end style <<< "$highlight" >/dev/null 2>&1
+        postdisplay_highlights+=("$((buffer_len + start)) $((buffer_len + end)) $style")
+    done
+
+    region_highlight=("${postdisplay_highlights[@]}")
+}
+
+_wsk_render_menu() {
+    _wsk_build_menu "$1"
     zle -R
+}
+
+_wsk_pre_redraw() {
+    if (( _WSK_MENU_ACTIVE )); then
+        _wsk_build_menu "${_WSK_NAV_STACK[-1]}"
+    fi
 }
 
 # Clear menu from display
 # Usage: _wsk_clear_menu
 _wsk_clear_menu() {
-    if [[ -n "$_WSK_MENU_LINES" && $_WSK_MENU_LINES -gt 0 ]]; then
-        # Save cursor position at prompt
-        print -n $'\e7'
-        
-        # Move down one line to where menu starts
-        print -n $'\n'
-        
-        # Clear from cursor to end of display
-        print -n $'\e[J'
-        
-        # Restore cursor to prompt position
-        print -n $'\e8'
-        
-        _WSK_MENU_LINES=0
-        
-        # Force zle to redraw
-        zle -R
-    fi
+    # Clear the POSTDISPLAY
+    POSTDISPLAY=""
+    
+    # Clear region_highlight
+    region_highlight=()
+
+    # Force ZLE to redraw
+    zle -R
 }
 
 # Get item at path by key

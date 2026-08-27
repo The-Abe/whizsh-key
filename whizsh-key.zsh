@@ -7,7 +7,6 @@
 _WSK_PLUGIN_DIR="${0:A:h}"
 
 # Source all library files
-source "${_WSK_PLUGIN_DIR}/lib/terminal.zsh"
 source "${_WSK_PLUGIN_DIR}/lib/dsl-parser.zsh"
 source "${_WSK_PLUGIN_DIR}/lib/config.zsh"
 source "${_WSK_PLUGIN_DIR}/lib/menu.zsh"
@@ -31,8 +30,14 @@ _wsk_init() {
     zle -N _wsk_menu_space_handler _wsk_menu_space_widget
     zle -N _wsk_menu_other_handler _wsk_menu_other_widget
 
+    # Initialize menu keymap
+    _wsk_init_menu_keymap
+
     # Bind space key
     bindkey ' ' whizsh-key-space
+
+    # Mark as initialized
+    _WSK_INITIALIZED=1
 
     return 0
 }
@@ -46,7 +51,6 @@ _wsk_space_widget() {
         return 0
     fi
 
-    # Buffer is empty, enter menu mode
     _wsk_handle_menu_mode
 }
 
