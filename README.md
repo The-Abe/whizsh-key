@@ -16,14 +16,14 @@ A zsh plugin that provides a hierarchical menu system triggered by pressing spac
 ### Using zinit
 
 ```zsh
-zinit load yourusername/whizsh-key
+zinit load the-abe/whizsh-key
 ```
 
 ### Manual installation
 
 1. Clone the repository:
 ```bash
-git clone https://github.com/yourusername/whizsh-key.git ~/.zsh/whizsh-key
+git clone https://github.com/the-abe/whizsh-key.git ~/.zsh/whizsh-key
 ```
 
 2. Source it in your `.zshrc`:
@@ -97,13 +97,13 @@ If the line has content, space works normally.
 ### Menu Display
 
 ```
-  [g] Git  >
+  [g] Git
   [d] Docker
   [f] Files
 ```
 
-- Hotkeys are highlighted in cyan
-- `>` indicates submenu
+- Hotkeys are highlighted
+- Submenus are highlighted
 - Breadcrumbs show current path in submenus
 
 ## Commands
