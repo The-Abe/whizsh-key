@@ -63,7 +63,23 @@ _wsk_parse_dsl() {
         fi
     done < "$file"
 
+    # Sort all children lists alphabetically by key
+    _wsk_sort_config
+
     return 0
+}
+
+# Sort every menu's children list alphabetically by key
+_wsk_sort_config() {
+    local var
+    for var in ${(k)parameters[(I)_wsk_*_children]}; do
+        local children="${(P)var}"
+        [[ -z "$children" ]] && continue
+
+        local -a arr
+        arr=(${(o)=children})
+        eval "${var}='${arr[*]}'"
+    done
 }
 
 # Parse a single line
